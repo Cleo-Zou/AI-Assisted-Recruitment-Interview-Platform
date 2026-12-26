@@ -1,0 +1,28 @@
+{
+  "name": "ai-assisted-recruitment-interview-platform",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "start": "npm run build && node server.mjs",
+    "test": "npm run build && node test.mjs",
+    "build": "tsc && vite build",
+    "test:browser": "npm run build && python browser_test.py"
+  },
+  "dependencies": {
+    "pg": "^8.23.1",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@types/react": "^18.2.15",
+    "@types/react-dom": "^18.2.7",
+    "@vitejs/plugin-react": "^4.0.3",
+    "typescript": "^5.0.2",
+    "vite": "^4.4.5"
+  },
+  "engines": {
+    "node": ">=22.20.0"
+  }
+}

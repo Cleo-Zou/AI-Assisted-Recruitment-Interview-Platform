@@ -1,0 +1,23 @@
+*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#172e46;font:16px/1.65 system-ui}
+header{background:#132d47;color:white;display:flex;justify-content:space-between;align-items:center;padding:16px 6%;height:80px;letter-spacing:2px}
+main{max-width:860px;margin:6vh auto;padding:0 20px}
+section,details{background:white;padding:clamp(18px,4vw,36px);border:1px solid #dce4ec;border-radius:14px;margin-bottom:16px;overflow-wrap:anywhere}
+summary{cursor:pointer;font-weight:bold}h1,h2{margin-top:0}p{white-space:pre-wrap;color:#486179}
+label{display:block;font-weight:600}input,textarea,button{font:inherit;border-radius:7px;padding:10px 16px}
+textarea,input{display:block;width:100%;border:1px solid #9baebe;margin:6px 0 20px;resize:vertical}
+button{background:#006e66;color:white;border:0;cursor:pointer}button:hover{background:#005450}
+#notice{color:#ac3518}#invite{background:#def6ee;padding:16px;user-select:all}#invite:empty{display:none}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:24px}nav button[aria-pressed=false]{background:#eef3fa;color:#172e46}.danger{background:#fff1ed;color:#9a3517;padding:5px 12px}.danger:hover{background:#ffe2d8}button:disabled{opacity:.55;cursor:wait}#activation{background:#def6ee;padding:14px;user-select:all}details{margin-top:16px}
+
+fieldset{border:none;padding:0;margin:20px 0 0;min-width:0}
+select{display:block;width:100%;margin:6px 0 18px;border:1px solid #9baebe;border-radius:7px;background:white;padding:10px;font:inherit;color:inherit}
+.toggle{width:100%;text-align:left;font-weight:600}
+article{border-top:1px solid #dce4ec;padding:16px 0}
+article button,form button{margin:0 8px 6px 0}
+code{user-select:all;overflow-wrap:anywhere;background:#def6ee;padding:3px}
+#notice:not(:empty){position:sticky;top:0;background:#fff1ed;padding:10px;z-index:1}
+
+.media{background:#eef5f8;padding:16px;margin:16px 0 24px;border-radius:10px}
+.media legend{font-weight:700}
+.media label{margin-bottom:12px}
+video:not([hidden]){display:block;width:100%;max-height:48vh;background:#102437;border-radius:8px;margin:12px 0}
