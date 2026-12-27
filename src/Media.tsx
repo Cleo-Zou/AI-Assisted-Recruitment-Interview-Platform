@@ -1,3 +1,4 @@
+import {Icon} from './Brand'
 import {useEffect,useRef,useState} from 'react'
 
 async function request(path:string, body:object, signal:AbortSignal){
@@ -12,7 +13,7 @@ export function Playback({id,turn,audioOnly}:{id:number,turn?:number,audioOnly?:
   const [failed,setFailed]=useState(false)
   const src='/playback/'+id+(turn?'/'+turn:'')
   const error=()=>{setOpen(false);setFailed(true)}
-  if(!open) return <button onClick={()=>setOpen(true)}>{failed?'Playback failed. Retry':turn?'Play answer '+turn:'Load recording'}</button>
+  if(!open) return <button className="play" onClick={()=>setOpen(true)}><Icon name="play" size={16}/>{failed?'Playback failed. Retry':turn?'Play answer '+turn:'Load recording'}</button>
   return audioOnly?<audio controls src={src} onError={error} aria-label="Answer audio"/>:
     <video controls playsInline src={src} onError={error} aria-label="Interview playback"/>
 }
@@ -243,14 +244,15 @@ export function Recorder({id,busy,change=()=>{},oral}:Props){
 
   const live=['ready','checking','recording'].includes(phase)
   if(oral) return <fieldset disabled={busy} className="oral">
+    {oral.setup && (phase==='idle'||phase==='checking') && <div className="device"><Icon name={video?'Interviews':'mic'} size={36}/><span>{video?'Camera and microphone':'Microphone'} access required</span></div>}
     {phase==='idle' && <button type="button" onClick={devices}>{oral.setup?(video?'Enable camera and microphone':'Enable microphone'):'Reconnect devices'}</button>}
     {phase==='checking' && <p>Checking your devices…</p>}
     {live && phase!=='checking' && !oral.setup && <div className={'time '+phase} role="timer">
-      {phase==='recording'?'● Recording':'Prepare'} · {clock(seconds)}
+      <span>{phase==='recording'?'● Recording':'Prepare'}</span><b>{clock(seconds)}</b>
     </div>}
     <video hidden={!live||!video} ref={preview} muted autoPlay playsInline aria-label="Camera preview"/>
     {live && phase!=='checking' && <div className="mic">
-      <span>Mic on <meter min={0} max={128} value={level}/></span>
+      <span><Icon name="mic" size={15}/>Mic on <meter min={0} max={128} value={level}/></span>
       {video && <span>Camera ready</span>}
     </div>}
     {phase==='recording' && <button type="button" className="stop" onClick={finish}>Finish Answer</button>}

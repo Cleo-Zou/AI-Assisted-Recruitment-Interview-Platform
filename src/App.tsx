@@ -1,3 +1,4 @@
+import {Brand,Icon} from './Brand'
 import Practice,{PracticeReport,reportLines} from './Practice'
 import {Models,type Model} from './Models'
 import Review,{type ReviewData} from './Review'
@@ -29,20 +30,40 @@ async function api<T>(path: string, data: object = {}): Promise<T> {
   return response.json()
 }
 
+const pages=['Overview','Interviews','Candidates','Evaluations','Departments','AI Models','Settings'] as const
+type Page=typeof pages[number] | 'Create Interview'
+const initials=(name:string)=>name.trim().split(/\s+/).slice(0,2).map(n=>n[0]).join('').toUpperCase()
+const programme=(r:RecordRow)=>r.practice?JSON.parse(r.practice).major:''
+const stages=['Not submitted','Awaiting review','Reviewed']
+
 export default function App() {
+  const [page,setPage]=useState<Page>('Overview')
+  const [selected,setSelected]=useState<number>()
+  const [menu,setMenu]=useState(false)
+  function go(next:Page,id?:number,stage=''){
+    setMenu(false)
+    setPage(next)
+    setSelected(id)
+    setSearch('')
+    setFilter(stage)
+    setError('')
+    window.scrollTo(0,0)
+  }
+
   const [practiceMode,setPracticeMode]=useState(false)
   const [model,setModel]=useState<Model>()
   const [session, setSession] = useState<Session | null>(null)
+  useEffect(()=>{if(!session) {setPage('Overview');setSelected(undefined);setMenu(false)}},[session])
   const [upload,setUpload]=useState('')
   const [draftNote,setDraftNote]=useState('')
   const [batch,setBatch]=useState<Batch|null>(null)
   const [filter,setFilter]=useState('')
   const [search,setSearch]=useState('')
   const visible=session?.teacher?session.rows.filter(r=>{
-    const matches=(r.name+' '+(r.source||'')).toLowerCase().includes(search.trim().toLowerCase())
+    const matches=(r.name+' '+(r.source||'')+' '+(programme(r)||'')).toLowerCase().includes(search.trim().toLowerCase())
     const expired=r.expires && Date.parse(r.expires)<=Date.now()
     const state=r.revoked?'Revoked':expired?'Expired':'Accessible'
-    return matches && (!filter || filter===status(r) || filter===state)
+    return (page!=='Evaluations'||!!r.submitted) && matches && (!filter || filter===status(r) || filter===state)
   }):[]
   const [invite, setInvite] = useState('')
   const [activation,setActivation]=useState('')
@@ -171,32 +192,25 @@ export default function App() {
   function record(r: RecordRow) {
     const answers: string[] = r.answers ? JSON.parse(r.answers) : []
     const clips:{turn:number}[]=r.practice?JSON.parse(r.practice).clips||[]:[]
-    return <details key={r.id}>
-      <summary>#{r.id} {r.name} · {status(r)}{r.revoked?' · Revoked':r.expires && Date.parse(r.expires)<=Date.now()?' · Expired':''}</summary>
+    return <section className="panel dossier" key={r.id}>
+      <div className="rowhead"><div className="identity"><span className="avatar">{initials(r.name)}</span>
+        <div><h2>{r.name}</h2><small>Interview #{r.id} · {programme(r)||r.source||'Fixed questions'}</small></div>
+      </div><span className={'badge s'+stages.indexOf(status(r))}>{status(r)}</span></div>
+      {r.revoked?<p>Access revoked</p>:r.expires && Date.parse(r.expires)<=Date.now() && <p>Access expired</p>}
+      <div className="recordMeta">
       {r.source==='AI practice' && !r.submitted && !r.revoked && <button disabled={busy} onClick={()=>void run('restore-turn',{id:r.id})}>Reopen expired question after device failure</button>}
-      {r.source && <p>Template · {r.source}</p>}
+      {r.source && !r.practice && <p>Template · {r.source}</p>}
       {r.expires && <p>Access expires {new Date(r.expires).toLocaleString('en-GB')}</p>}
-      {!r.revoked && <button className="danger" disabled={busy} onClick={()=>{
-        if(confirm('Revoking access will prevent further answers and status checks. Continue?')) void run('revoke',{id:r.id})
-      }}>Revoke code</button>}
+      {r.submitted && <small>Submitted {new Date(r.submitted).toLocaleString('en-GB')}</small>}
+      </div>
       {!r.practice && questions(r).map((q,i) => <div key={i}><h3>{q}</h3><p>{answers[i] || (r.recorded?'See recording':'No answer yet')}</p>
 </div>)}
-      {clips.length>0 && session?.teacher && session.role!=='teacher' &&
-        <button className="danger" disabled={busy} onClick={()=>{
-          if(confirm('Delete all answer recordings? Confirmed answers and feedback will remain.')) void run('erase-video',{id:r.id,practice:true})
-        }}>Delete answer recordings</button>}
-      {!!r.recorded && <>
-        <Playback id={r.id}/>
-        {session?.teacher && session.role!=='teacher' &&
-          <button className="danger" disabled={busy} onClick={()=>{
-            if(confirm('Delete the recording, transcript and summary? Written responses and reviews will remain.')) void run('erase-video',{id:r.id})
-          }}>Delete recording</button>}
-      </>}
-      {r.submitted && <p>Submitted {new Date(r.submitted).toLocaleString('en-GB')}</p>}
+      {!!r.recorded && <Playback id={r.id}/>}
       {r.practice && ['pending','failed'].includes(JSON.parse(r.practice).evaluation) && <button disabled={busy}
         onClick={()=>void run('practice-evaluate',{id:r.id})}>Check or retry AI evaluation</button>}
       {r.practice && <PracticeReport row={r}/>}
       {r.submitted && !r.practice && <Review model={model} key={r.note_version} row={r} busy={busy} run={run}/>}
+      <div id="review" className="reviewBox">
       {r.review ? <><b>Internal review · {r.reviewer}</b><p>{r.review}</p>{r.followup && <p>Follow-up · {r.followup}</p>}</> : r.submitted &&
         <form onSubmit={submit('review', r.id)}>
           <label>Internal review (staff only)<textarea required name="review" maxLength={3000}/></label>
@@ -204,29 +218,98 @@ export default function App() {
           <button disabled={busy}>Complete review</button>
         </form>}
       {r.submitted && <button className="export" disabled={busy} onClick={()=>download(r)}>Export report (TXT)</button>}
-    </details>
+      </div>
+      <div className="recordingActions">
+      {!r.revoked && <button className="danger" disabled={busy} onClick={()=>{
+        if(confirm('Revoking access will prevent further answers and status checks. Continue?')) void run('revoke',{id:r.id})
+      }}>Revoke code</button>}
+      {clips.length>0 && session?.teacher && session.role!=='teacher' &&
+        <button className="danger" disabled={busy} onClick={()=>{
+          if(confirm('Delete all answer recordings? Confirmed answers and feedback will remain.')) void run('erase-video',{id:r.id,practice:true})
+        }}>Delete answer recordings</button>}
+      {!!r.recorded && session?.teacher && session.role!=='teacher' &&
+          <button className="danger" disabled={busy} onClick={()=>{
+            if(confirm('Delete the recording, transcript and summary? Written responses and reviews will remain.')) void run('erase-video',{id:r.id})
+          }}>Delete recording</button>}
+      </div>
+    </section>
   }
 
-  if(session && !session.teacher && session.practice) return <main className="interview">
-    {error && <p role="alert" id="notice">{error}</p>}
-    <section><Practice row={session} busy={busy} run={run}/></section>
-  </main>
-  return <>
-    <header><strong>NNS / Admissions Interviews</strong>
-      {session && <button disabled={busy} onClick={() => run('logout')}>Sign out</button>}
-    </header>
-    <main>
-      <p id="notice" role="alert">{error}</p>
-      {!session ? busy ? 'Loading…' : <LoginPage register={submit('register')} submit={submit('login')} /> :
-        session.teacher ? <>
-          <h1>Interview management</h1>
-          <p>{session.school} / {session.department} · {session.role==='root'?'Platform admin':session.role==='admin'?'Department admin':'Interviewer'}</p>
-          <div className="stats">{['Not submitted','Awaiting review','Reviewed'].map(label=>
-            <button key={label} aria-pressed={filter===label} onClick={()=>{setSearch('');setFilter(filter===label?'':label)}}>
-              {label} <b>{session.rows.filter(r=>status(r)===label).length}</b>
-            </button>)}</div>
+  if(!session) return busy?<div className="loading"><Brand/>Loading…</div>:<LoginPage error={error} register={submit('register')} submit={submit('login')}/>
+  const notice=<p id="notice" role="alert">{error}</p>
+  const logout=<button className="link" disabled={busy} onClick={()=>run('logout')}><Icon name="exit"/>Sign out</button>
+  if(!session.teacher) return <>
+    <header className="studentBar"><Brand/>{session.practice?<span className="meta">Admissions interview</span>:logout}</header>
+    <main className="interview">{notice}
+      {session.practice?<Practice row={session} busy={busy} run={run}/>:<section className="panel">          <h1>{session.name} · {status(session)}</h1>
+          {session.expires && <p>Access expires {new Date(session.expires).toLocaleString('en-GB')}</p>}
+          {session.submitted ? <p>Answers saved. No need to resubmit.</p> :
+            <form key={session.id} onSubmit={submit('submit')} onInput={()=>setDraftNote('Unsaved changes')}>
+              <p>Sessions last one hour. Save a draft before leaving. Use the same code to resume. Submitted answers are final.</p>
+              <Recorder id={session.id} busy={busy} change={setUpload}/>
+              {questions(session).map((q,i) => <label key={i}>{i+1}. {q}
+                <textarea name="answer" rows={4} maxLength={3000} required={!upload} readOnly={busy}
+                  defaultValue={session.draft ? JSON.parse(session.draft)[i] : ''}/></label>)}
+              <p role="status">{draftNote || (session.draft?'Saved draft restored':'')}</p>
+              <button type="button" disabled={busy} onClick={e=>{
+                const answers=new FormData(e.currentTarget.form!).getAll('answer')
+                void run('draft',{answers,id:session.id,version:session.draft_version})
+              }}>Save draft</button>
+              <button disabled={busy || upload==='pending'}>Submit interview</button>
+            </form>}
+</section>}
+    </main>
+  </>
+  const role=session.role==='root'?'Platform admin':session.role==='admin'?'Department admin':'Interviewer'
+  const workspace=<div className="identity"><span className="avatar">{initials(session.school)}</span>
+    <div><strong>{role}</strong><small>{session.school} / {session.department}</small></div></div>
+  const current=session.rows.find(r=>r.id===selected)
+  const overview=page==='Overview'
+  const listing=['Interviews','Candidates','Evaluations'].includes(page)
+  const rows=overview?session.rows.slice(0,6):visible
+  const active=page==='Create Interview'?'Interviews':page
+  const createButton=<button onClick={()=>go('Create Interview')}><Icon name="plus"/>Create Interview</button>
+  return <div className="dashboard" onKeyDown={e=>{if(e.key==='Escape')setMenu(false)}}>
+    {menu && <button className="scrim" aria-label="Close navigation" onClick={()=>setMenu(false)}/>}
+    <aside className={menu?'expanded':''}>
+      <Brand/>
+      <nav aria-label="Dashboard">
+        {pages.map((name,i)=><div key={name}>
+          {i===0 && <div className="eyebrow">Workspace</div>}
+          {i===4 && <div className="eyebrow">Administration</div>}
+          <button aria-current={active===name?'page':undefined} onClick={()=>go(name)}><Icon name={name}/>{name}</button>
+        </div>)}
+      </nav>
+      <footer>{logout}</footer>
+    </aside>
+    <div className="workspace">
+      <header className="top"><button className="link hamburger" aria-label="Open navigation" aria-expanded={menu} onClick={()=>setMenu(true)}><Icon name="menu"/></button>
+        <span className="crumb"><Icon name="Departments"/>Admissions <span>/</span> <b>{active}</b></span>
+        <Brand/>{workspace}
+      </header>
+      <main className="canvas">
+        {notice}
+        {(current||page==='Create Interview') && <button className="link back" onClick={()=>{if(current){setSelected(undefined);window.scrollTo(0,0)}else go('Interviews')}}>← Back to {active}</button>}
+        <div className="rowhead pagehead">
+          <h1>{current?page==='Candidates'?'Candidate profile':'Interview details':page}</h1>
+          {!current && (overview||page==='Interviews') && createButton}
+          {current && <button className="secondary" disabled={busy} onClick={()=>run('state')}><Icon name="refresh"/>Refresh records</button>}
+        </div>
+        {overview && <div className="stats">
+          {['Total Interviews','Not Submitted','Awaiting Review','Reviewed'].map((label,i)=>{
+            const count=i?session.rows.filter(r=>status(r)===stages[i-1]).length:session.rows.length
+            return <button key={label} onClick={()=>go('Interviews',undefined,stages[i-1])}>
+              <span className="statIcon"><Icon name={(['Interviews','clock','Evaluations','check'] as const)[i]} size={19}/></span>
+              <span>{label}</span><b>{count}</b></button>
+          })}
+        </div>}
+        <div className="model sheetWidth" hidden={page!=='AI Models'}>
           <Models select={setModel} busy={busy}/>
-          {session.role!=='teacher' && <section>
+          <p>Summary model selection applies to fixed interviews. Timed interviews use local Qwen 3.5 4B.</p>
+        </div>
+        <div hidden={page!=='Departments'}>
+          {session.role==='teacher' && <section className="sheet"><h2>Your department</h2>{workspace}<p>Contact your department administrator to manage staff access.</p></section>}
+          {session.role!=='teacher' && <section className="sheet">
             <h2>{session.role==='root'?'Create department workspace':'Invite staff'}</h2>
             <form onSubmit={submit('staff')}>
               {session.role==='root' && <>
@@ -242,9 +325,9 @@ export default function App() {
               }}>Disable</button>}
             </p>)}
           </section>}
-          <Library entries={session.library} run={run} busy={busy} batch={batch} clear={()=>setBatch(null)}/>
-          <section>
-            <h2>Create interview</h2>
+        </div>
+        <div hidden={page!=='Create Interview'}>
+          <section className="sheet">
             <form onSubmit={submit('invite')}>
               <label>Application ID<input name="name" required maxLength={80}/></label>
               <label>Interview format<select value={practiceMode?'ai':'fixed'} onChange={e=>setPracticeMode(e.target.value==='ai')}>
@@ -270,33 +353,44 @@ export default function App() {
             </form>
             <p id="invite">{invite && 'Save this code and share it privately. It disappears after refresh.\n' + invite}</p>
           </section>
-          <h2>Interview records · {visible.length} / {session.rows.length}</h2>
-          <label>Find a student<input type="search" placeholder="Application ID or template name" value={search} onChange={e=>setSearch(e.target.value)}/></label>
+        </div>
+        <div className="library" hidden={page!=='Interviews'||!!current}>
+          <Library entries={session.library} run={run} busy={busy} batch={batch} clear={()=>setBatch(null)}/>
+        </div>
+        {page==='Settings' && <section className="sheet shortcuts">
+          <h2>Account &amp; workspace</h2>{workspace}
+          {(['Departments','AI Models','Create Interview'] as const).map((name,i)=><button key={name} className="link" onClick={()=>go(name)}>
+            <Icon name={name==='Create Interview'?'Interviews':name}/>{['Department access','Summary model preferences','Configure a new interview'][i]}<Icon name="arrow"/></button>)}
+          {logout}
+        </section>}
+        {current && record(current)}
+        {listing && !current && <div className="filters">
+          <label>Find a student<input type="search" placeholder="ID, programme or template" value={search} onChange={e=>setSearch(e.target.value)}/></label>
           <label>Filter records<select value={filter} onChange={e=>setFilter(e.target.value)}>
             <option value="">All statuses</option>
-            {['Not submitted','Awaiting review','Reviewed','Accessible','Revoked','Expired'].map(f=><option key={f}>{f}</option>)}
+            {[...(page==='Evaluations'?stages.slice(1):stages),'Accessible','Revoked','Expired'].map(f=><option key={f}>{f}</option>)}
           </select></label>
-          <button disabled={busy} onClick={() => run('state')}>Refresh records</button>
-          {visible.map(record)}
-          {!visible.length && <p>No matching interviews.</p>}
-        </> : <section>
-          <h1 className={session.practice?'practice-name':undefined}>{session.name} · {status(session)}</h1>
-          {session.expires && <p>Access expires {new Date(session.expires).toLocaleString('en-GB')}</p>}
-          {session.submitted ? <p>Answers saved. No need to resubmit.</p> :
-            <form key={session.id} onSubmit={submit('submit')} onInput={()=>setDraftNote('Unsaved changes')}>
-              <p>Sessions last one hour. Save a draft before leaving. Use the same code to resume. Submitted answers are final.</p>
-              <Recorder id={session.id} busy={busy} change={setUpload}/>
-              {questions(session).map((q,i) => <label key={i}>{i+1}. {q}
-                <textarea name="answer" rows={4} maxLength={3000} required={!upload} readOnly={busy}
-                  defaultValue={session.draft ? JSON.parse(session.draft)[i] : ''}/></label>)}
-              <p role="status">{draftNote || (session.draft?'Saved draft restored':'')}</p>
-              <button type="button" disabled={busy} onClick={e=>{
-                const answers=new FormData(e.currentTarget.form!).getAll('answer')
-                void run('draft',{answers,id:session.id,version:session.draft_version})
-              }}>Save draft</button>
-              <button disabled={busy || upload==='pending'}>Submit interview</button>
-            </form>}
+          <button disabled={busy} onClick={() => run('state')}><Icon name="refresh"/>Refresh records</button>
+        </div>}
+        {(overview||listing) && !current && <section className="records">
+          <div className="rowhead"><h2>{overview?'Recent Interviews':page==='Candidates'?'Candidate profiles':page==='Evaluations'?'Submitted interviews':'Interview records'}</h2>
+            {overview?<div><button className="link" disabled={busy} aria-label="Refresh records" onClick={()=>run('state')}><Icon name="refresh" size={16}/></button><button className="link" onClick={()=>go('Interviews')}>View all<Icon name="arrow" size={16}/></button></div>:<small>{rows.length} records</small>}
+          </div>
+          <table><thead><tr><th>Candidate</th><th>Programme</th><th>Status</th><th>Submitted</th><th aria-label="Actions"/></tr></thead>
+            <tbody>{rows.map(r=><tr key={r.id}>
+              <td><div className="identity"><span className="avatar">{initials(r.name)}</span><div><strong>{r.name}</strong>
+                <small>#{r.id}{r.revoked?' · Revoked':r.expires&&Date.parse(r.expires)<=Date.now()?' · Expired':''}</small></div></div></td>
+              <td>{programme(r)||'—'}</td>
+              <td><span className={'badge s'+stages.indexOf(status(r))}>{status(r)}</span></td>
+              <td>{r.submitted?<>{new Date(r.submitted).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})}<small>{new Date(r.submitted).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}</small></>:'—'}</td>
+              <td><button className="link" aria-label={'View '+r.name+' interview '+r.id} onClick={()=>{if(overview)setPage('Interviews');setSelected(r.id);window.scrollTo(0,0)}}>View<Icon name="arrow" size={15}/></button></td>
+            </tr>)}</tbody>
+          </table>
+          {!rows.length && <div className="empty"><Icon name={page==='Candidates'?'Candidates':'Interviews'} size={28}/>
+            <h3>{overview?'No interviews yet':'No matching records'}</h3>
+            <p>{overview?'Create an interview to invite your first candidate.':page==='Evaluations'?'Submitted interviews appear here for review.':'Try a different search or filter.'}</p></div>}
         </section>}
-    </main>
-  </>
+      </main>
+    </div>
+  </div>
 }

@@ -1,3 +1,4 @@
+import {Icon} from './Brand'
 import {useEffect,useState} from 'react'
 import Resume from './Resume'
 import {Recorder,Playback} from './Media'
@@ -64,31 +65,34 @@ export function PracticeReport({row}:{row:RecordData}){
   const r=parse(row)
   const answers:string[]=JSON.parse(row.answers||'[]')
   const delivery:Delivery[]=JSON.parse(row.delivery||'[]')
-  return <article className="practice">
+  return <article className="practice report">
     <h2>{r.major}</h2>
     {r.settings && <p>{r.settings.prep}s preparation · {r.settings.duration}s maximum per answer · {r.settings.video?'Video and audio':'Audio only'}</p>}
-    <h2>A. Answer Quality</h2>
+    <nav className="jump">{[['quality','Answer quality'],['delivery','Verbal delivery'],['evidence','Resume & recordings'],['review','Teacher review']].map(([id,name])=>
+      <a key={id} href={'#'+id}>{name}</a>)}</nav>
+    <h2 id="quality">A. Answer Quality</h2>
     <p>{r.report?r.model+' · AI assessment of transcripts only. Verify against the recordings.':status(r)}</p>
-    {quality(r,JSON.parse(row.questions)).map(({title,lines},i)=><article key={i}>
-      <h3>{title}</h3>
+    {quality(r,JSON.parse(row.questions)).map(({title,lines},i)=><details className="analysis" open={i===0||title==='Overall Interview Assessment'} key={i}>
+      <summary>{title}</summary><div>
       {lines.map((line,j)=>{
         const split=line.indexOf(' · ')
         if(line.startsWith('Evidence · ')) return <blockquote key={j}>{line}</blockquote>
         return split<0?<h4 key={j}>{line}</h4>:<p key={j}><b>{line.slice(0,split)}</b> · {line.slice(split+3)}</p>
       })}
-    </article>)}
-    <h2>B. Verbal Delivery</h2>
+    </div></details>)}
+    <h2 id="delivery">B. Verbal Delivery</h2>
     <p>{delivery.length?explanation:'No measurements available for this interview.'}</p>
     {delivery.map(m=><article key={m.turn}><b>Answer {m.turn} · {m.source}</b>
 
       <div className="rules">{measures(m).map(([key,value])=><div key={key}><small>{key}</small><br/><b>{value}</b></div>)}</div>
     </article>)}
-    <h2>C. Evidence &amp; Review</h2>
-    <h3>Applicant resume</h3>
+    <h2 id="evidence">C. Evidence &amp; Review</h2>
+    <details className="analysis"><summary>Applicant resume</summary><div>
     {r.resume && <p>{r.resume}</p>}
     {[...r.projects,...r.skills].map((f,i)=><p key={i}><b>{f.label}</b> · {f.quote}</p>)}
+    </div></details>
     {JSON.parse(row.questions).map((q:string,i:number)=><article key={i}>
-      <h3>{i+1}. {q}</h3><p>{source(r,i)}</p>
+      <div className="eyebrow">Answer {i+1}</div><h3>{q}</h3><p>{source(r,i)}</p>
       {r.clips?.some(c=>c.turn===i+1) && <Playback id={row.id} turn={i+1} audioOnly={r.settings?.video===false}/>}
       <p><b>{r.settings?'Automatic transcript':'Recorded response'}</b>{' · '}{answers[i]||'No transcript available'}</p>
     </article>)}
@@ -106,7 +110,7 @@ export default function Practice({row,busy,run}:Props){
   const [question,show]=useState('')
   useEffect(()=>{show('');window.scrollTo(0,0)},[row.draft_version])
   if(row.submitted) return <div className="completed">
-    <h1>Interview Completed</h1>
+    <div className="seal"><Icon name="check" size={40}/></div><h1>Interview Completed</h1>
     <p>Thank you for attending the interview.</p>
     <p>Your interview responses have been successfully submitted. The results will be reviewed by the relevant department. Please wait for further notification.</p>
   </div>
@@ -116,16 +120,20 @@ export default function Practice({row,busy,run}:Props){
   if(started&&!hasQuestion) return <div className="completed">
     {busy?'Preparing the next question…':<button onClick={()=>generate()}>Reconnect to interview</button>}
   </div>
-  return <div className="practice">
-    {!started?<><h1>Before you start</h1>
+  return <div className={started?'practice live':'practice prep'}>
+    {!started?<div className="brief"><div className="eyebrow">Interview preparation</div><h1>Before you start</h1>
       <div className="rules"><strong>{3+cfg.follow} questions</strong><strong>{cfg.prep}s preparation</strong><strong>{cfg.duration}s maximum per answer</strong></div>
       <p>Three initial questions and {cfg.follow} follow-up {cfg.follow===1?'question':'questions'}. Each recording starts automatically after preparation and ends when you select Finish Answer or time runs out. Stay on this page. You cannot skip, pause or change an answer.</p>
       <p>Your department receives your resume, {cfg.video?'video and audio':'audio only'}, transcripts and delivery measurements{cfg.evaluate?' with AI-assisted review':''}. Speak in English. Check your devices below.</p>
-    </>:question && <div className="question">
+    </div>:question && <div className="question">
+      <div className="progress">{Array.from({length:3+cfg.follow},(_,i)=><span key={i} className={i===count?'now':i<count?'past':''}/>)}</div>
       <small>Question {count+1} of {3+cfg.follow}{count>=3?' · Follow-up':''}</small><h2>{question}</h2>
     </div>}
+    <div className={started?'stage':'panel equipment'}>
+    {!started && <h2><Icon name={cfg.video?'Interviews':'mic'}/>Device check</h2>}
     <Recorder key={count} id={row.id} busy={busy} oral={{setup:!started,video:cfg.video,duration:cfg.duration,
       version:ref.version,ready:setReady,show,submit:upload=>run('practice-answer',{...ref,upload})}}/>
+    </div>
     {!started && <Resume id={row.id} version={ref.version} ready={ready} disabled={busy} generate={generate}/>}
     {!started && busy && <p role="status">Preparing your interview…</p>}
   </div>

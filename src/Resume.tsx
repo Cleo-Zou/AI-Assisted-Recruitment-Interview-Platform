@@ -1,3 +1,4 @@
+import {Icon} from './Brand'
 import {useRef,useState} from 'react'
 
 export default function Resume({id,version,disabled,ready,generate}:{id:number,version:number,ready:boolean,disabled:boolean,generate:(major:string,resumeKey:string)=>void}){
@@ -31,10 +32,11 @@ export default function Resume({id,version,disabled,ready,generate}:{id:number,v
     }catch{setNotice('Could not extract text. Retry with a searchable PDF or DOCX.')}
     finally{setReading(false)}
   }
-  return <form onSubmit={e=>{
+  return <form className="panel application" onSubmit={e=>{
     e.preventDefault()
     if(key&&ready&&!disabled&&!reading) generate(String(new FormData(e.currentTarget).get('major')).trim(),key)
   }}>
+    <h2>Application details</h2>
     <label>Programme of study<input name="major" required maxLength={100} list="programmes" placeholder="Type any programme" disabled={disabled}/></label>
     <datalist id="programmes">{['Computer Science','Business','Engineering','Medicine','Data Science','Artificial Intelligence'].map(p=><option key={p} value={p}/>)}</datalist>
     <input type="file" hidden ref={picker} accept=".pdf,.docx" aria-label="Resume file"
@@ -42,9 +44,9 @@ export default function Resume({id,version,disabled,ready,generate}:{id:number,v
     <button className={'dropzone'+(drag?' over':'')} type="button" disabled={disabled||reading}
       onDragOver={e=>{e.preventDefault();setDrag(true)}} onDragLeave={()=>setDrag(false)}
       onDrop={e=>{e.preventDefault();setDrag(false);void read(e.dataTransfer.files[0])}}
-      onClick={()=>picker.current?.click()}>Drop a resume here or browse files<br/><small>PDF or DOCX · 5 MiB maximum · Local text extraction</small></button>
+      onClick={()=>picker.current?.click()}><Icon name="upload" size={23}/>Drop a resume here or browse files<small>PDF or DOCX · 5 MiB maximum · Local text extraction</small></button>
     <p role="status">{filename && <strong>{filename} · </strong>}{notice}</p>
     <label><input type="checkbox" required disabled={disabled}/> I understand the rules, consent to recording and am ready to begin.</label>
-    <button className="start" disabled={disabled||reading||!ready||!key}>Start Interview</button>
+    <button className="start" disabled={disabled||reading||!ready||!key}>Start Interview<Icon name="arrow"/></button>
   </form>
 }

@@ -42,12 +42,13 @@ with TemporaryDirectory() as tmp:
                 page.goto(url)
                 page.locator('[name=code]').fill(code)
                 page.locator('form button').click()
-                page.locator('header button,main.interview').wait_for()
+                page.locator('.pagehead,main.interview').wait_for()
                 return page
             def state(page):
                 return page.evaluate("""async()=> (await fetch('/state',{method:'POST',
                     headers:{'Content-Type':'application/json'},body:'{}'})).json()""")
             t=login('oral-demo')
+            t.get_by_text('Create Interview',exact=True).click()
             t.get_by_label('Interview format').select_option('ai')
             for key,value in [('prep',10),('duration',60),('follow',1)]:
                 expect(t.locator('[name='+key+']')).to_have_value(str(value))
@@ -151,12 +152,12 @@ with TemporaryDirectory() as tmp:
                         assert (d['quote'] in answers[i] if d['quote'] else d['level']=='Insufficient Evidence')
                 print('PASS per-answer reports and citations')
             t.reload()
-            t.locator('summary').first.click()
+            t.locator('tbody button').first.click()
             for title in ['A. Answer Quality','B. Verbal Delivery','C. Evidence & Review']:
                 expect(t.get_by_text(title,exact=True)).to_be_visible()
             for n in range(1,total+1):
                 t.get_by_text('Play answer '+str(n),exact=True).click()
-                player=t.locator('details video,details audio').nth(n-1)
+                player=t.locator('.dossier video,.dossier audio').nth(n-1)
                 player.evaluate('v=>{v.muted=true;return v.play()}')
                 t.wait_for_timeout(450)
                 assert player.evaluate('v=>v.currentTime>0 && v.webkitAudioDecodedByteCount>0')
@@ -171,7 +172,7 @@ with TemporaryDirectory() as tmp:
                 player.evaluate('v=>v.pause()')
             t.locator('[name=review]').fill('STAFF-ONLY')
             t.get_by_text('Complete review').click()
-            expect(t.locator('summary').first).to_contain_text('Reviewed')
+            expect(t.locator('.dossier .badge')).to_contain_text('Reviewed')
             assert 'STAFF-ONLY' not in json.dumps(state(a))
             print('PASS all clips, metrics, teacher review and isolation')
             browser.close()

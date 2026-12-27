@@ -1,4 +1,4 @@
-﻿"""Exercise a pre-upgrade AV1 WebM in an isolated database, without touching user recordings."""
+"""Exercise a pre-upgrade AV1 WebM in an isolated database, without touching user recordings."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import base64, sqlite3, subprocess
@@ -39,7 +39,7 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
         assert page.request.get(root+'/playback/1').status==401
         page.locator('input').fill('demo')
         page.locator('form button').click()
-        page.locator('summary').first.click()
+        page.locator('tbody button').first.click()
         url=root+'/playback/1'
         r=page.request.get(url,headers={'Range':'bytes=0-127'})
         assert r.status==206 and len(r.body())==128 and r.headers['content-type']=='video/webm'
@@ -47,7 +47,7 @@ with TemporaryDirectory() as tmp, sync_playwright() as p:
         assert page.request.get(url,headers={'Range':'bytes=999999999-'}).status==416
         assert page.request.get(url,headers={'Range':'bytes=-64'}).status==206
         page.get_by_text('Load recording').click()
-        v=page.locator('details video')
+        v=page.locator('.dossier video')
         v.evaluate('v=>{v.muted=true;return v.play()}')
         page.wait_for_timeout(500)
         print(v.evaluate('v=>[v.duration,v.videoWidth,v.currentTime]'))
