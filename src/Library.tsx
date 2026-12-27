@@ -1,4 +1,4 @@
-﻿import { useState } from 'react'
+import { useState } from 'react'
 
 export type Entry = {
   id: number
@@ -51,66 +51,66 @@ export default function Library({entries,busy,batch,clear,run}:Props) {
   }
   return <section>
     <button className="toggle" aria-expanded={open} onClick={()=>setOpen(!open)}>
-      题库与批量邀请 · {entries.length-templates.length} 题 / {templates.length} 套模板 {open?'−':'+'}
+      Question bank & invitations · {entries.length-templates.length} questions / {templates.length} templates {open?'−':'+'}
     </button>
     {open && <fieldset disabled={busy}>
       <nav>
-        <button aria-pressed={kind==='question'} onClick={()=>edit('question')}>新建题目</button>
-        <button aria-pressed={kind==='template'} onClick={()=>edit('template')}>新建模板</button>
+        <button aria-pressed={kind==='question'} onClick={()=>edit('question')}>New question</button>
+        <button aria-pressed={kind==='template'} onClick={()=>edit('template')}>New template</button>
       </nav>
       <form onSubmit={async event=>{
         event.preventDefault()
         if(await run('library',{kind,title,questions:lines(text),id:editing?.id,revision:editing?.revision})) edit(kind)
       }}>
-        <label>{kind==='question'?'题目标签':'模板名称'}
+        <label>{kind==='question'?'Question label':'Template name'}
           <input required maxLength={80} value={title} onChange={e=>setTitle(e.target.value)}/>
         </label>
-        <label>{kind==='question'?'题目内容':'模板内容（每行一题，最多 10 题，可从下方题库添加）'}
+        <label>{kind==='question'?'Question text':'Template questions (one per line, up to 10)'}
           <textarea required rows={kind==='question'?2:5} value={text} maxLength={kind==='question'?500:5010}
             onChange={e=>setText(e.target.value)}/>
         </label>
-        <button>{editing?'保存修改':kind==='question'?'保存题目':'保存模板'}</button>
-        {editing && <button type="button" onClick={()=>edit(kind)}>取消编辑</button>}
+        <button>{editing?'Save changes':kind==='question'?'Save question':'Save template'}</button>
+        {editing && <button type="button" onClick={()=>edit(kind)}>Cancel edit</button>}
       </form>
-      <h3>院系题库和模板</h3>
-      <input aria-label="搜索题库" placeholder="搜索标签、模板或题目内容" value={search} onChange={e=>setSearch(e.target.value)}/>
+      <h3>Department library</h3>
+      <input aria-label="Search library" placeholder="Search labels, templates or questions" value={search} onChange={e=>setSearch(e.target.value)}/>
       {list.map(e=><article key={e.id}>
-        <strong>{e.kind==='question'?'题目':'模板'} · {e.title} · v{e.revision}</strong>
+        <strong>{e.kind==='question'?'Question':'Template'} · {e.title} · v{e.revision}</strong>
         <p>{items(e).join('\n')}</p>
         {kind==='template' && e.kind==='question' && <button type="button"
-          onClick={()=>setText([...lines(text),...items(e)].join('\n'))}>加入模板</button>}
-        <button onClick={()=>edit(e.kind,e)}>编辑</button>
+          onClick={()=>setText([...lines(text),...items(e)].join('\n'))}>Add to template</button>}
+        <button onClick={()=>edit(e.kind,e)}>Edit</button>
         <button className="danger" onClick={async()=>{
-          if(confirm('确认删除？已生成的面试保留原题。') && await run('remove',e) && editing?.id===e.id) edit(kind)
-        }}>删除</button>
+          if(confirm('Delete this entry? Existing interviews keep their original questions.') && await run('remove',e) && editing?.id===e.id) edit(kind)
+        }}>Delete</button>
       </article>)}
-      {!list.length && <p>没有匹配的题目或模板。</p>}
-      <h3>批量邀请</h3>
+      {!list.length && <p>No matching entries.</p>}
+      <h3>Batch invitations</h3>
       <form onSubmit={async event=>{
         event.preventDefault()
         if(!selected || batch || duplicate) return
         const hours=Number(new FormData(event.currentTarget).get('hours'))
         if(await run('batch',{names:ids,id:selected.id,revision:selected.revision,hours})) setNames('')
       }}>
-        <label>面试模板<select required value={selected?choice:''} onChange={e=>setChoice(e.target.value)}>
-          <option value="">请选择已保存的模板</option>
+        <label>Interview template<select required value={selected?choice:''} onChange={e=>setChoice(e.target.value)}>
+          <option value="">Select a saved template</option>
           {templates.map(e=><option key={e.id} value={version(e)}>{e.title} · v{e.revision} (#{e.id})</option>)}
         </select></label>
         {selected && <ol>{items(selected).map((q,i)=><li key={i}>{q}</li>)}</ol>}
-        <label>申请编号列表（每行一个，最多 100 人）
+        <label>Application IDs (one per line, up to 100)
           <textarea required rows={4} value={names} onChange={e=>setNames(e.target.value)}/>
         </label>
-        {duplicate && <p role="alert">本批次有重复编号，请删除重复行。</p>}
-        <label>批次有效时长（小时）<input required name="hours" type="number" min={1} max={720} defaultValue={168}/></label>
-        <button disabled={!!batch || duplicate || !selected || !ids.length || ids.length>100}>批量生成 · {ids.length} 人</button>
+        {duplicate && <p role="alert">Remove duplicate IDs before continuing.</p>}
+        <label>Batch validity (hours)<input required name="hours" type="number" min={1} max={720} defaultValue={168}/></label>
+        <button disabled={!!batch || duplicate || !selected || !ids.length || ids.length>100}>Generate batch · {ids.length} applicants</button>
       </form>
     </fieldset>}
     {batch && <article>
-      <h3>已生成 {batch.invites.length} 个面试码</h3>
-      <p>截止于 {new Date(batch.expires).toLocaleString()}。刷新后无法找回明码。请分别交给对应申请人，切勿转发整份清单。</p>
-      {batch.invites.map(i=><p key={i.name}>{i.name}　<code>{i.code}</code></p>)}
-      <button onClick={()=>exportList(batch)}>下载清单 JSON</button>
-      <button className="danger" onClick={()=>{if(confirm('已保存全部面试码？清除后无法找回。')) clear()}}>清除明码</button>
+      <h3>Generated {batch.invites.length} codes</h3>
+      <p>Expires {new Date(batch.expires).toLocaleString('en-GB')}. Codes disappear on refresh. Send each applicant only their own code.</p>
+      {batch.invites.map(i=><p key={i.name}>{i.name} <code>{i.code}</code></p>)}
+      <button onClick={()=>exportList(batch)}>Download list (JSON)</button>
+      <button className="danger" onClick={()=>{if(confirm('Have you saved all codes? Clearing them is permanent.')) clear()}}>Clear codes</button>
     </article>}
   </section>
 }

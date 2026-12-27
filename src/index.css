@@ -21,3 +21,43 @@ code{user-select:all;overflow-wrap:anywhere;background:#def6ee;padding:3px}
 .media legend{font-weight:700}
 .media label{margin-bottom:12px}
 video:not([hidden]){display:block;width:100%;max-height:48vh;background:#102437;border-radius:8px;margin:12px 0}
+
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}
+.stats button{background:white;color:#214362;border:1px solid #dce4ec;padding:14px 4px}
+.stats b{display:block;font-size:24px}
+.stats button:hover,.stats button[aria-pressed=true]{background:#def6ee;border-color:#006e66}
+.export{margin-top:16px}
+
+.practice blockquote{margin:12px 0;padding:12px 16px;border-left:3px solid #006e66;background:#eef7f5;white-space:pre-wrap}
+.practice article h3{margin-top:0}
+
+.practice-name{font-size:16px;color:#486179;margin-bottom:0}
+.practice-name+p{font-size:13px;margin:0}
+.dropzone{display:block;width:100%;border:2px dashed #69988e;background:#f2faf7;color:#085a52;padding:20px}
+.dropzone:hover,.dropzone.over{background:#def6ee}
+.question{text-align:center;padding:16px 0}
+.question small{color:#006e66;font-weight:600}
+.question h2{font-size:clamp(21px,2.6vw,32px);line-height:1.26;margin:12px auto;max-width:720px;text-wrap:balance}
+.oral{margin:0 auto;text-align:center}
+.oral video:not([hidden]){width:auto;max-width:100%;max-height:32vh;aspect-ratio:16/9;margin:0 auto 10px;object-fit:contain}
+.oral video[muted]{transform:scaleX(-1)}
+.mic{display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px;margin:10px 0}
+.mic strong{color:#af301d}
+.mic meter{vertical-align:middle;accent-color:#006e66}
+.oral button{margin:4px}
+.oral .stop{background:#b73520}
+.oral .secondary,.switch-mode{background:#eaf2f6;color:#214362}
+.switch-mode{display:block;margin:10px auto 18px;font-size:14px;padding:6px 12px}
+.oral .spoken{padding:10px;background:#f2faf7;text-align:left}
+.oral p{margin:8px 0}
+input[type=file][hidden]{display:none}
+
+input[type=checkbox]{display:inline;width:auto;margin:8px;accent-color:#006e66}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px;margin:14px 0}
+.rules strong,.time{background:#e8f6f2;color:#075e55;border-radius:12px;text-align:center;padding:12px}
+.time{font-size:25px;font-weight:700;font-variant-numeric:tabular-nums;margin:0 auto 16px;max-width:350px}
+.time.recording{color:#9d311f;background:#fff1ed}
+.start{width:100%;font-weight:700;font-size:22px;padding:18px;margin:18px 0 0}
+.interview{margin:4vh auto}
+.completed{text-align:center;padding:10vh 4%}
+.settings{padding:16px;background:#f3f6fa;margin-bottom:16px;border-radius:12px}

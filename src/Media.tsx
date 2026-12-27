@@ -7,29 +7,27 @@ async function request(path:string, body:object, signal:AbortSignal){
   return response
 }
 
-export function Playback({id}:{id:number}){
-  const [url,setUrl]=useState('')
-  const [label,setLabel]=useState('加载面试录像')
-  const current=useRef<AbortController>()
-  useEffect(()=>()=>{current.current?.abort(); if(url) URL.revokeObjectURL(url)},[url])
-  async function load(){
-    const ctl=new AbortController()
-    current.current=ctl
-    setLabel('加载中…')
-    try{
-      const blob=await (await request('playback',{id},ctl.signal)).blob()
-      if(!ctl.signal.aborted) setUrl(URL.createObjectURL(blob))
-    }catch{setLabel('加载失败，点击重试')}
-  }
-  return url?<video controls playsInline src={url} aria-label="面试回放"/>:
-    <button disabled={label==='加载中…'} onClick={load}>{label}</button>
+export function Playback({id,turn,audioOnly}:{id:number,turn?:number,audioOnly?:boolean}){
+  const [open,setOpen]=useState(false)
+  const [failed,setFailed]=useState(false)
+  const src='/playback/'+id+(turn?'/'+turn:'')
+  const error=()=>{setOpen(false);setFailed(true)}
+  if(!open) return <button onClick={()=>setOpen(true)}>{failed?'Playback failed. Retry':turn?'Play answer '+turn:'Load recording'}</button>
+  return audioOnly?<audio controls src={src} onError={error} aria-label="Answer audio"/>:
+    <video controls playsInline src={src} onError={error} aria-label="Interview playback"/>
 }
 
-type Props={id:number,busy:boolean,change:(value:string)=>void}
+type Oral={version:number,setup:boolean,video:boolean,duration:number,ready:(value:boolean)=>void,
+  show:(question:string)=>void,submit:(upload:string)=>Promise<boolean>}
+type Props={id:number,busy:boolean,change?:(value:string)=>void,oral?:Oral}
+const clock=(n:number)=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0')
 const limit=180
 const chunk=196608
 
-export function Recorder({id,busy,change}:Props){
+export function Recorder({id,busy,change=()=>{},oral}:Props){
+  const video=oral?.video??true
+  const mimeType=video?'video/webm;codecs=vp8,opus':'audio/webm;codecs=opus'
+  const sending=useRef(false)
   const [phase,setPhase]=useState('idle')
   const [message,setMessage]=useState('')
   const [seconds,setSeconds]=useState(limit)
@@ -69,11 +67,16 @@ export function Recorder({id,busy,change}:Props){
     if(objectUrl.current) URL.revokeObjectURL(objectUrl.current)
     recording.current=undefined
   }
-  useEffect(()=>release,[])
+  useEffect(()=>{
+    if(oral && !oral.setup) void devices()
+    return release
+  },[])
 
   function reset(note=''){
     release()
-    if(upload.current.key) void request('discard',{id,key:upload.current.key},new AbortController().signal).catch(()=>{})
+    oral?.ready(false)
+    oral?.show('')
+    if(upload.current.key) void request('discard',{id,version:oral?.version,key:upload.current.key},new AbortController().signal).catch(()=>{})
     upload.current={key:'',index:0}
     setUrl('')
     setMessage(note)
@@ -88,13 +91,13 @@ export function Recorder({id,busy,change}:Props){
     setPhase('checking')
     change('pending')
     try{
-      if(!MediaRecorder.isTypeSupported('video/webm')) throw Error()
+      if(!MediaRecorder.isTypeSupported(mimeType)) throw Error()
       const live=await navigator.mediaDevices.getUserMedia({
-        audio:true,video:{width:{ideal:640},height:{ideal:360},frameRate:{ideal:20}}
+        audio:true,video:video && {width:{ideal:640},height:{ideal:360},frameRate:{ideal:20}}
       })
       if(ctl.signal.aborted){live.getTracks().forEach(t=>t.stop());return}
       stream.current=live
-      live.getTracks().forEach(t=>t.onended=()=>reset('设备已断开，请重新检测。'))
+      live.getTracks().forEach(t=>t.onended=()=>reset('Device disconnected. Check your camera and microphone.'))
       preview.current!.srcObject=live
       const context=new AudioContext()
       audio.current=context
@@ -108,45 +111,97 @@ export function Recorder({id,busy,change}:Props){
         meter.current=requestAnimationFrame(read)
       }
       read()
+      setSeconds(0)
       setPhase('ready')
-    }catch{if(!ctl.signal.aborted) reset('无法使用设备，请检查权限和 WebM 支持，或继续文字作答。')}
+      oral?.ready(true)
+    }catch{if(!ctl.signal.aborted) reset('Camera or microphone unavailable. Check permissions and WebM support.')}
   }
 
-  function begin(){
+  useEffect(()=>{
+    if(!oral || oral.setup || phase!=='ready') return
+    const signal=controller.current!.signal
+    let disposed=false
+    async function startClock(){
+      try{
+        const {remaining,question}=await (await request('practice-clock',{id,version:oral!.version},signal)).json()
+        if(disposed || signal.aborted) return
+        if(remaining<=0) return reset('Time expired. Ask staff to reopen this question, then refresh.')
+        oral!.show(question)
+        const end=performance.now()+remaining
+        const tick=()=>{
+          const left=end-performance.now()-oral!.duration*1000
+          if(left>0) setSeconds(Math.ceil(left/1000))
+          else{
+            clearInterval(timer.current)
+            if(end<=performance.now()) reset('Time expired. Contact staff.')
+            else begin(end)
+          }
+        }
+        timer.current=window.setInterval(tick,80)
+        tick()
+      }catch{if(!disposed&&!signal.aborted) reset('Could not start this question. Refresh to reconnect.')}
+    }
+    void startClock()
+    return ()=>{disposed=true}
+  },[phase,oral?.setup,oral?.version])
+
+  useEffect(()=>{
+    if(!oral || !['recording','finishing','sending','preview'].includes(phase)) return
+    const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=true}
+    window.addEventListener('beforeunload',warn)
+    return ()=>window.removeEventListener('beforeunload',warn)
+  },[phase,!!oral])
+
+  function finish(){
+    const active=rec.current
+    if(active?.state!=='recording') return
+    clearInterval(timer.current)
+    setPhase('finishing')
+    active.stop() // ondataavailable delivers the final chunk before onstop.
+  }
+
+  function begin(deadline?:number){
     try{
-      const r=new MediaRecorder(stream.current!,{mimeType:'video/webm',videoBitsPerSecond:700000,audioBitsPerSecond:64000})
+      const r=new MediaRecorder(stream.current!,{mimeType,videoBitsPerSecond:700000,audioBitsPerSecond:64000})
       rec.current=r
       const parts:Blob[]=[]
       r.ondataavailable=e=>{if(e.data.size) parts.push(e.data)}
-      r.onerror=()=>reset('录制失败，请重新检测设备。')
+      r.onerror=()=>reset('Recording failed. Check devices again.')
       r.onstop=()=>{
         closeDevices()
-        const file=new Blob(parts,{type:'video/webm'})
-        if(file.size<32 || file.size>24*1024*1024) return reset('录像为空或超过 24 MiB，请重新录制。')
+        const file=new Blob(parts,{type:mimeType})
+        if(file.size<32 || file.size>24*1024*1024) return reset('Clip empty or larger than 24 MiB. Record again.')
         recording.current=file
+        if(oral){void send();return}
         objectUrl.current=URL.createObjectURL(file)
         setUrl(objectUrl.current)
         setPhase('preview')
       }
-      r.start(1000)
-      setSeconds(limit)
+      r.start(500)
+      setSeconds(oral?.duration??limit)
       setPhase('recording')
-      const end=Date.now()+limit*1000
+      const end=deadline??performance.now()+limit*1000
       timer.current=window.setInterval(()=>{
-        const remaining=Math.max(0,Math.ceil((end-Date.now())/1000))
+        const remaining=Math.max(0,Math.ceil((end-performance.now())/1000))
         setSeconds(remaining)
-        if(!remaining && r.state==='recording') r.stop()
-      },250)
-    }catch{reset('无法录制，请检查设备。')}
+        if(!remaining) finish()
+      },80)
+    }catch{reset('Unable to record. Check your devices.')}
   }
 
   async function send(){
+    if(sending.current || !recording.current) return
+    sending.current=true
+    try{await uploadRecording()}finally{sending.current=false}
+  }
+
+  async function uploadRecording(){
     const file=recording.current!
     const u=upload.current
     const signal=controller.current!.signal
     setPhase('sending')
     async function post(path:string,body:object){
-      const result=await (await request(path,{id,...body},signal)).json()
+      const result=await (await request(path,{id,version:oral?.version,...body},signal)).json()
       signal.throwIfAborted()
       return result
     }
@@ -154,46 +209,70 @@ export function Recorder({id,busy,change}:Props){
       if(!u.key) u.key=(await post('upload',{size:file.size,consent:true})).key
       while(u.index*chunk<file.size){
         const start=u.index*chunk
-        setMessage('正在上传 '+Math.floor(start/file.size*100)+'%')
+        setMessage('Uploading '+Math.floor(start/file.size*100)+'%')
         const bytes=new Uint8Array(await file.slice(start,start+chunk).arrayBuffer())
         let binary=''
         for(let i=0;i<bytes.length;i+=8192) binary+=String.fromCharCode(...bytes.subarray(i,i+8192))
         u.index=(await post('part',{key:u.key,index:u.index,data:btoa(binary)})).next
       }
+      if(oral){
+        setMessage('Saving your answer…')
+        const saved=await oral.submit(u.key)
+        if(!saved && !signal.aborted){
+          setMessage('Could not confirm this answer. Retry or refresh to check your progress.')
+          setPhase('preview')
+        }
+        return
+      }
       setPhase('uploaded')
-      setMessage('上传完成，请在 15 分钟内提交面试。')
+      setMessage('Upload complete. Submit within 15 minutes.')
       change(u.key)
       timer.current=window.setTimeout(()=>{
         upload.current={key:'',index:0}
         change('pending')
-        setMessage('临时上传已过期，请重新上传。')
+        setMessage('Temporary upload expired. Upload again.')
         setPhase('preview')
       },900000)
     }catch(e){
       if(signal.aborted) return
       if(e instanceof Error && e.message==='409') upload.current={key:'',index:0}
-      setMessage('上传中断，请检查网络和登录状态后重试。')
+      setMessage('Upload interrupted. Check your connection and sign-in, then retry.')
       setPhase('preview')
     }
   }
 
   const live=['ready','checking','recording'].includes(phase)
+  if(oral) return <fieldset disabled={busy} className="oral">
+    {phase==='idle' && <button type="button" onClick={devices}>{oral.setup?(video?'Enable camera and microphone':'Enable microphone'):'Reconnect devices'}</button>}
+    {phase==='checking' && <p>Checking your devices…</p>}
+    {live && phase!=='checking' && !oral.setup && <div className={'time '+phase} role="timer">
+      {phase==='recording'?'● Recording':'Prepare'} · {clock(seconds)}
+    </div>}
+    <video hidden={!live||!video} ref={preview} muted autoPlay playsInline aria-label="Camera preview"/>
+    {live && phase!=='checking' && <div className="mic">
+      <span>Mic on <meter min={0} max={128} value={level}/></span>
+      {video && <span>Camera ready</span>}
+    </div>}
+    {phase==='recording' && <button type="button" className="stop" onClick={finish}>Finish Answer</button>}
+    {message && <p role="status">{message}</p>}
+    {phase==='preview' && <button type="button" onClick={send}>Retry saving</button>}
+  </fieldset>
   return <fieldset className="media" disabled={busy}>
-    <legend>音视频作答（可选）</legend>
+    <legend>Video answer (optional)</legend>
     {phase==='idle' && <>
-      <p>可用一段录像按顺序回答全部问题，最多 3 分钟、24 MiB。检测只在本机预览。上传并提交后，本院系教师可回放，录像保存在本地数据库，当前不会自动删除。也可只填写文字。</p>
-      <button type="button" onClick={devices}>检测摄像头和麦克风</button>
+      <p>Record all answers in one clip, up to 3 minutes or 24 MiB. Your department can play the submitted recording. Videos stay in the local database until deleted. You can also answer in writing.</p>
+      <button type="button" onClick={devices}>Check camera and microphone</button>
     </>}
-    <video hidden={!live} ref={preview} muted autoPlay playsInline aria-label="设备预览"/>
-    {live && <label>麦克风音量 <meter min={0} max={128} value={level}/></label>}
-    {phase==='ready' && <button type="button" onClick={begin}>开始录制</button>}
+    <video hidden={!live} ref={preview} muted autoPlay playsInline aria-label="Camera preview"/>
+    {live && <label>Microphone level <meter min={0} max={128} value={level}/></label>}
+    {phase==='ready' && <button type="button" onClick={()=>begin()}>Start recording</button>}
     {phase==='recording' && <>
-      <strong>录制中 · 剩余 {seconds} 秒 </strong>
-      <button type="button" onClick={()=>{if(rec.current?.state==='recording') rec.current.stop()}}>结束录制</button>
+      <strong>Recording · {seconds} seconds left </strong>
+      <button type="button" onClick={()=>{if(rec.current?.state==='recording') rec.current.stop()}}>Stop recording</button>
     </>}
-    {url && <video src={url} controls playsInline aria-label="本机回看"/>}
+    {url && <video src={url} controls playsInline aria-label="Review recording"/>}
     {message && <p aria-live="polite">{message}</p>}
-    {phase==='preview' && <button type="button" onClick={send}>同意并上传录像</button>}
-    {phase!=='idle' && <button type="button" className="danger" onClick={()=>reset()}>关闭并舍弃录像</button>}
+    {phase==='preview' && <button type="button" onClick={send}>Consent and upload</button>}
+    {phase!=='idle' && <button type="button" className="danger" onClick={()=>reset()}>Close and discard</button>}
   </fieldset>
 }
