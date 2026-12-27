@@ -1,43 +1,98 @@
-# AI-Assisted Recruitment Interview Platform
+# NNS · AI-Assisted Recruitment Interview Platform
 
-NNS 招生面试平台本地试点，支持院系隔离、题库、批量邀请、文字与音视频面试和人工审核。AI 转录与模型分析尚未接入。
+NNS is a local university admissions interview simulator that grew out of a Watson Generative AI Hackathon project. A student uploads a fictional resume, enters a programme of study and answers timed questions aloud. A reviewer can compare each model observation with the transcript and original recording before adding an independent assessment.
 
-## 快速启动
+The default interview runs on one computer with Ollama, Qwen 3.5 4B and faster-whisper. It requires no paid API key. Use fictional applicants for demonstrations.
 
-在仓库根目录使用 Node.js 22.20.0 和 npm。第一次安装运行 `npm ci`，之后运行 `npm start`，打开 http://127.0.0.1:8787 。服务只监听本机。请使用虚构资料。
+## What the demo shows
 
-## 登录与工作区
+- **Personalised interviews.** Local PDF and DOCX extraction feeds three resume-based questions. Staff can request zero to two follow-ups grounded in prior answers.
+- **Timed recording.** Each question has a server-managed deadline. Recording starts automatically. The student can finish early or wait for automatic submission. The completion screen shows a receipt only.
+- **Evidence-based feedback.** Qwen evaluates relevance, specificity, structure and reflection per answer, then summarises the interview. The server resolves reference IDs to passages from that answer. Missing support is marked **Insufficient Evidence**.
+- **Delivery measurements.** Speech activity and signal levels provide duration, pauses, continuity and volume variation. Word rate and filler counts also depend on the transcript. These measurements are separate from model ratings and staff decisions.
+- **Staff review.** Department-scoped records, seekable playback, private notes and text exports support human review. Fixed-question interviews also support written answers, a single recording, reusable templates and batch invitations.
 
-1. 在面试码登录页输入终端打印的 Admin key。管理码每次启动都会更新。平台管理员在 Pilot 工作区创建的面试仅供演示。
-2. 填写学校和院系，生成一次性邀请码。每次操作建立独立工作区，即使学校和院系名称相同也不会共享记录。
-3. 在另一个浏览器配置文件打开「激活账号」，填写邀请码、工作邮箱和密码，成为该院系管理员。邀请码 24 小时有效，邮箱是全平台唯一的登录名，当前没有邮箱验证或找回密码。
-4. 院系管理员可以邀请教师。教师激活后使用「教职员登录」。同一工作区的教师共享面试和内部复核意见。平台管理码不能读取院系面试。
-5. 教师填写申请编号、题目和面试码有效时长（1 至 720 小时，默认 7 天）。学生在独立浏览器会话中输入面试码，提交后教师点击更新记录即可复核。学生只能查看状态。会话一小时有效，点击「保存草稿」后可使用同一面试码恢复，未保存部分会在刷新时丢失。
-6. 撤销面试码后，已登录学生的下一次请求也会被拒绝。停用教师会阻止其后续访问。停用院系管理员将同时停用整个院系的教职员，不会自动撤销学生码。当前停用不可恢复。请先处理仍有效的学生邀请。
+## Architecture
 
-## 题库、模板和批量邀请
+| Component | Responsibility |
+| --- | --- |
+| React, TypeScript and Vite in `src/` | Separate student and staff views, device checks and browser MediaRecorder |
+| Node.js in `server.mjs` and `database.mjs` | Session and department checks, turn deadlines, chunked uploads, SQLite persistence and authenticated byte-range playback |
+| `resume.mjs` and `resume.py` | Extract plain text from uploaded documents locally using pypdf and lxml |
+| `assistant.mjs` and `models.mjs` | Local model selection, structured generation and evidence validation |
+| `audio.mjs`, `audio_analysis.py` and `playback.py` | Decode WebM with PyAV, transcribe English on CPU, measure delivery and prepare seekable playback copies |
 
-打开「题库与批量邀请」，填写标签与题目后保存。点击「新建模板」，通过「加入模板」按顺序选题，也可以每行输入一题。上限 10 题，每题 500 字。题目加入模板时复制内容，之后修改题库不会改动模板。编辑已有模板会递增版本，已生成面试保留原题和版本标记。
+The browser uploads a completed clip before advancing. The server stores the original recording, transcript and measurements. With one follow-up and evaluation enabled, the normal path uses three Qwen requests for question generation, follow-up and background evaluation. Staff can refresh records to see the completed report.
 
-选择已保存的模板，粘贴每行一个申请编号，单批最多 100 人，同一批内不区分大小写去重校验。跨批次允许同一申请人参加不同场次。生成后及时下载 JSON 清单，清单含可登录的明码，请妥善保管并仅向每人单独提供自己的码。系统没有自动发信。刷新、退出或清除明码后不能重新下载。
+## Setup on Windows
 
-可按申请编号、模板名和状态筛选记录。作答进度与访问权限独立，已撤销的场次仍保留审核记录。学生保存草稿不会提交答案，教师接口不返回草稿。多窗口同时编辑会拒绝过期版本，请复制未保存的修改后刷新核对。正式提交会清除该场草稿。
+Tested with Node.js 22.20.0, npm, Python 3.14, Microsoft Edge and Ollama. Use a camera and microphone, or select audio-only recording. Run these PowerShell commands in the repository root. Keep the same Python environment available when starting Node.
 
-## 音视频面试（仅使用测试素材）
+### 1. Install dependencies
 
-学生可只填写文字，也可检测摄像头和麦克风，录制一段 WebM 依次回答所有问题。当前默认最长 180 秒、最大 24 MiB。停止后可在浏览器回看或舍弃重录，确认上传后才会发送音视频。正式提交前允许补充文字，文字草稿不包含录像。
+```powershell
+npm ci
+python -m pip install -r requirements-resume.txt
+python -m venv .speech
+.\.speech\Scripts\python.exe -m pip install -r requirements-speech.txt
+```
 
-每片 192 KiB，上传中断后可在同一页面重试。服务端临时分片存于内存，闲置 15 分钟失效，总上限 128 MiB。刷新、退出或服务重启不能恢复未提交录像。正式提交后录像与答案同时写入数据库，院系教职员点击「加载面试录像」回放。管理员可删除本工作区录像，保留文字和复核状态。删除不能撤回已加载的浏览器副本或历史备份。
+The resume worker uses `python` on Windows. Speech and playback workers use the separate interpreter in `.speech`.
 
-试点只做基础 WebM 文件头检查，录像未额外加密，没有自动到期删除或生产对象存储。浏览器回归使用 Edge 模拟设备，不验证真实硬件。请勿采集真实申请人资料。
+### 2. Prepare local models
 
-## 数据库与测试
+Start Ollama and run the following commands once with internet access. The second command downloads the English speech weights into the ignored `.speech/small.en` directory.
 
-默认使用本目录 pilot.sqlite。启动时为旧表增加字段，旧面试归入 Pilot 工作区，旧码没有自动过期时间，可以手动撤销。升级前请在停服后备份数据库。各目录数据库独立，不自动导入其他副本。
+```powershell
+ollama pull qwen3.5:4b
+.\.speech\Scripts\python.exe -c "from huggingface_hub import snapshot_download; snapshot_download('Systran/faster-whisper-small.en', local_dir='.speech/small.en', allow_patterns=['config.json','model.bin','tokenizer.json','vocabulary.txt'])"
+ollama list
+```
 
-可通过进程环境变量 DATABASE_URL 指向专用的 PostgreSQL 测试库，需具备建表和修改表结构权限。请勿将连接字符串写入仓库。切换数据库不会复制现有数据。服务重启清除登录会话。
+The timed interview uses the local `qwen3.5:4b` tag at `http://127.0.0.1:11434`. English speech recognition uses CPU INT8 and loads offline. Optional Mandarin transcription for fixed interviews uses Windows PowerShell and a compatible System.Speech recognizer.
 
-- `npm test` 执行类型检查、生产构建、SQLite 和 PGlite 权限测试。PGlite 运行嵌入式 PostgreSQL，未覆盖独立 PostgreSQL 服务的网络、TLS、连接池和并发行为。
-- `python browser_test.py` 使用 Python Playwright 和 Edge 测试面试流程、管理员邀请、教师激活登录及停用。请先安装 Python Playwright 和 Microsoft Edge，并执行构建。也可直接运行 `npm run test:browser`。
+Leave `.env.models` absent for a local demo and keep external provider environment variables unset. The optional adapters in `models.example` apply to staff tools for fixed interviews. Confirming an external summary can send written answers and transcripts to that provider and may incur charges. Never commit credentials.
 
-当前入口为 src/App.tsx 和 server.mjs。尚缺账号恢复、审计、生产备份恢复演练和真实部署验收。
+### 3. Start the application
+
+```powershell
+npm start
+```
+
+This builds the frontend and starts the loopback server at [127.0.0.1:8787](http://127.0.0.1:8787). Use the temporary admin key printed in that terminal. Keep it private. Restarting the server rotates the key and clears login sessions.
+
+The default database is `pilot.sqlite`. Leave `DATABASE_URL` unset to use SQLite. An optional PostgreSQL connection uses a separate database. For an isolated preview, run `npm run build` followed by `node server.mjs --preview`. This uses port 8788 and `preview.sqlite`. Records are separate between modes.
+
+## Try an interview
+
+1. Sign in with the admin key. Under **Create interview**, enter a fictional application ID, select **AI practice** and generate a code. Defaults are 10 seconds of preparation, a 60-second maximum answer and one follow-up.
+2. Open the same address in an InPrivate window. Sign in with the interview code, check devices, enter a programme and upload a searchable PDF or DOCX.
+3. Confirm the rules and select **Start Interview**. Speak in English. Use **Finish Answer** to submit early. Wait for each upload to complete.
+4. In the staff window, select **Refresh records**, open the submission and compare the evaluation with the clips and citations. Add a private review and export the report if needed.
+
+## Verification
+
+```powershell
+npm test
+python -m pip install -r requirements-test.txt
+npm run test:browser
+python playback_test.py
+```
+
+The Node suite builds the app and tests permissions, persistence, timing and evidence checks with SQLite and PGlite. Browser tests use installed Microsoft Edge with simulated devices. Run the following from a built checkout with both models ready and a local synthetic English WAV. Replace the example path with a file you control.
+
+```powershell
+$env:NNS_TEST_WAV = 'C:\fixtures\fictional-answer.wav'
+python oral_test.py
+python practice_test.py
+```
+
+The first exercises video, early submission, timeouts, reporting and playback. The second exercises audio-only interviews with evaluation and follow-ups disabled.
+
+## Limitations and data handling
+
+- Designed for local demonstration. Network deployment, production access controls, retention policies and institutional compliance require separate review.
+- Uploads are limited to 5 MiB, 12 PDF pages and 15,000 extracted characters. Image-only scans require OCR outside the app. Recordings are limited to 24 MiB per clip.
+- Local inference speed varies by hardware. Initial playback of older AV1 recordings may take longer while a compatible copy is prepared in memory. A disconnected device can lose the unsaved portion of a turn.
+- Transcription may miss words or fillers. Grounded citations establish where a quote came from. Human reviewers must check interpretations and should never infer confidence or admission suitability from delivery statistics.
+- SQLite files contain private application data and recordings. Uploaded resume text, staff notes and exports may identify people. Protect local files, exclude them from version control and back up the database before upgrades. Ignore rules do not encrypt data.
