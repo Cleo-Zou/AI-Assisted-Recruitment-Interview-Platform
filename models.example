@@ -1,0 +1,13 @@
+# Copy to .env.models and fill in only approved providers.
+# Use full HTTPS endpoints, not a base URL. Leave unused fields blank.
+NNS_CHAT_URL=
+NNS_CHAT_MODELS=
+NNS_CHAT_KEY=
+NNS_MESSAGES_URL=
+NNS_MESSAGES_MODELS=
+NNS_MESSAGES_KEY=
+
+# DeepSeek: provide a platform-specific key OR opt in to the existing DeepSeek gateway.
+NNS_DEEPSEEK_MODELS=deepseek-v4-flash,deepseek-v4-pro
+NNS_DEEPSEEK_KEY=
+NNS_DEEPSEEK_USE_GATEWAY=0

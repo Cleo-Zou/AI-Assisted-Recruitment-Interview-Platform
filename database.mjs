@@ -19,9 +19,12 @@ export async function connect(file) {
     id ${id}, name TEXT, code TEXT UNIQUE, questions TEXT,
     answers TEXT, submitted TEXT, review TEXT, reviewed TEXT)`)
   const columns = client ? [] : await query('PRAGMA table_info(interviews)')
+  const mediaType=client?'BYTEA':'BLOB'
   for (const [name, type] of Object.entries({
     tenant: "TEXT NOT NULL DEFAULT 'pilot'", expires: 'TEXT', revoked: 'TEXT', reviewer: 'TEXT', source: 'TEXT',
-    recording: client ? 'BYTEA' : 'BLOB', consent_at: 'TEXT', draft: 'TEXT', draft_version: 'INTEGER NOT NULL DEFAULT 0'
+    practice: 'TEXT', followup: 'TEXT', transcript: 'TEXT', notes: 'TEXT', note_version: 'INTEGER NOT NULL DEFAULT 0',
+    clip1:mediaType,clip2:mediaType,clip3:mediaType,clip4:mediaType,clip5:mediaType,delivery:"TEXT",
+    recording: mediaType, consent_at: 'TEXT', draft: 'TEXT', draft_version: 'INTEGER NOT NULL DEFAULT 0'
   })) {
     if (!columns.some(c => c.name === name))
       await query('ALTER TABLE interviews ADD COLUMN ' + (client ? 'IF NOT EXISTS ' : '') + name + ' ' + type)
